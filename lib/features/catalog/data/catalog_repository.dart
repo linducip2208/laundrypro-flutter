@@ -1,0 +1,93 @@
+import 'dart:convert';
+
+import '../../../core/network/api_client.dart';
+import '../../../core/network/api_exception.dart';
+import '../../../core/storage/local_db.dart';
+
+/// Cache baca untuk katalog (services/outlets/customers) — PH19/PH21.
+class CatalogRepository {
+  CatalogRepository(this._api);
+
+  final ApiClient _api;
+
+  List<Map<String, dynamic>> _asList(dynamic res) {
+    if (res is Map && res['data'] is List) {
+      return (res['data'] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    }
+    if (res is List) return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    return [];
+  }
+
+  Future<List<Map<String, dynamic>>> _cachedOrRefresh(
+    String table,
+    String path, {
+    Map<String, String>? query,
+  }) async {
+    final cachedRows = await LocalDb.instance.all(table);
+    final cached = cachedRows
+        .map((r) => Map<String, dynamic>.from(jsonDecode(r['payload'] as String) as Map))
+        .toList();
+    try {
+      final fresh = _asList(await _api.get(path, query: query));
+      final db = await LocalDb.instance.db;
+      await db.delete('cache_$table');
+      await LocalDb.instance.putAll(
+          table,
+          fresh
+              .map((o) => {
+                    'id': (o['id'] as num?)?.toInt() ?? 0,
+                    'code': (o['code'] ?? o['order_no'] ?? o['slug'] ?? o['phone'] ?? o['name'])?.toString(),
+                    'status': o['status']?.toString(),
+                    'payload': jsonEncode(o),
+                  })
+              .toList());
+      return fresh;
+    } on NetworkException {
+      return cached;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> services() =>
+      _cachedOrRefresh('services', '/services', query: {'per_page': '100'});
+
+  Future<List<Map<String, dynamic>>> outlets() => _cachedOrRefresh('outlets', '/outlets');
+
+  Future<List<Map<String, dynamic>>> customers({String? search}) async {
+    final cached = await LocalDb.instance.all('customers', search: search);
+    final fromCache = cached
+        .map((r) => Map<String, dynamic>.from(jsonDecode(r['payload'] as String) as Map))
+        .toList();
+    try {
+      final fresh = _asList(await _api.get('/customers', query: {
+        if (search != null && search.isNotEmpty) 'search': search,
+        'per_page': '50',
+      }));
+      if (search == null || search.isEmpty) {
+        final db = await LocalDb.instance.db;
+        await db.delete('cache_customers');
+        await LocalDb.instance.putAll(
+            'customers',
+            fresh
+                .map((o) => {
+                      'id': (o['id'] as num?)?.toInt() ?? 0,
+                      'code': o['phone']?.toString(),
+                      'payload': jsonEncode(o),
+                    })
+                .toList());
+      }
+      return fresh;
+    } on NetworkException {
+      return fromCache;
+    }
+  }
+
+  Future<Map<String, dynamic>> wallet(int customerId) async {
+    final res = await _api.get('/customers/$customerId/wallet');
+    return Map<String, dynamic>.from((res as Map)['data'] as Map);
+  }
+
+  Future<Map<String, dynamic>> checkVoucher(String code, int subtotalIdr) async {
+    final res = await _api.post('/vouchers/check', body: {'code': code, 'subtotal_idr': subtotalIdr});
+    return Map<String, dynamic>.from((res as Map)['data'] as Map);
+  }
+}

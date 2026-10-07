@@ -1,18 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-import '../services/api_client.dart';
+import '../../../core/network/api_exception.dart';
+import 'auth_provider.dart';
 
-/// Login dengan email+password backend (owner@demo.laundrypro.id / password).
+/// Login email+password backend (Sanctum). Validasi form + error per kode.
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key, required this.onLoggedIn});
-
-  final Future<void> Function(String email, String password) onLoggedIn;
+  const LoginScreen({super.key});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
 class _LoginScreenState extends State<LoginScreen> {
+  final _form = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _pass = TextEditingController();
   bool _busy = false;
@@ -26,16 +27,21 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _submit() async {
+    if (!_form.currentState!.validate()) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      await widget.onLoggedIn(_email.text.trim(), _pass.text);
+      await context.read<AuthProvider>().login(_email.text.trim(), _pass.text);
     } on ApiException catch (e) {
+      setState(() => _error = e.validation || e.statusCode == 402
+          ? e.message
+          : '${e.message} (kode ${e.statusCode})');
+    } on NetworkException catch (e) {
       setState(() => _error = e.message);
-    } catch (e) {
-      setState(() => _error = 'Tidak bisa terhubung ke server. Cek API_BASE_URL.');
+    } catch (_) {
+      setState(() => _error = 'Terjadi kesalahan. Coba lagi.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -48,26 +54,30 @@ class _LoginScreenState extends State<LoginScreen> {
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+          child: Form(
+            key: _form,
+            child: ListView(
+              shrinkWrap: true,
+              padding: const EdgeInsets.all(20),
               children: [
-                TextField(
+                TextFormField(
                   controller: _email,
                   keyboardType: TextInputType.emailAddress,
                   decoration: const InputDecoration(labelText: 'Email', border: OutlineInputBorder()),
+                  validator: (v) =>
+                      (v == null || !v.contains('@')) ? 'Isi email yang valid.' : null,
                 ),
                 const SizedBox(height: 12),
-                TextField(
+                TextFormField(
                   controller: _pass,
                   obscureText: true,
                   decoration: const InputDecoration(labelText: 'Password', border: OutlineInputBorder()),
-                  onSubmitted: (_) => _submit(),
+                  validator: (v) => (v == null || v.isEmpty) ? 'Isi password.' : null,
+                  onFieldSubmitted: (_) => _submit(),
                 ),
                 if (_error != null) ...[
                   const SizedBox(height: 12),
-                  Text(_error!, style: const TextStyle(color: Colors.red)),
+                  Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
                 ],
                 const SizedBox(height: 16),
                 SizedBox(
@@ -75,12 +85,11 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: FilledButton(
                     onPressed: _busy ? null : _submit,
                     child: _busy
-                        ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                        ? const SizedBox.square(
+                            dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
                         : const Text('Masuk'),
                   ),
                 ),
-                const SizedBox(height: 8),
-                const Text('Belum punya akun? Daftar via web /register.', style: TextStyle(fontSize: 12)),
               ],
             ),
           ),

@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../providers/auth_provider.dart';
-import '../services/api_client.dart';
-import 'screens/login_screen.dart';
-import 'screens/orders_screen.dart';
-import 'screens/pickups_screen.dart';
-import 'screens/tracking_screen.dart';
+import '../core/sync/sync_engine.dart';
+import '../core/theme/app_theme.dart';
+import '../core/widgets/app_states.dart';
+import '../features/auth/presentation/auth_provider.dart';
+import '../features/customers/presentation/customers_screen.dart';
+import '../features/more/presentation/more_screen.dart';
+import '../features/orders/presentation/create_order_screen.dart';
+import '../features/orders/presentation/orders_screen.dart';
+import '../features/pickups/presentation/pickups_screen.dart';
+import 'features/auth/presentation/login_screen.dart';
 
-/// Entry: restore sesi, arahkan ke login atau home sesuai role.
+/// Shell aplikasi: splash → login / home role-based + offline banner + sync.
 class LaundryProApp extends StatelessWidget {
   const LaundryProApp({super.key});
 
@@ -16,7 +20,9 @@ class LaundryProApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'LaundryPro',
-      theme: ThemeData(colorSchemeSeed: Colors.teal, useMaterial3: true),
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
+      themeMode: ThemeMode.system,
       home: const _Gate(),
     );
   }
@@ -29,46 +35,49 @@ class _Gate extends StatefulWidget {
   State<_Gate> createState() => _GateState();
 }
 
-class _GateState extends State<_Gate> {
+class _GateState extends State<_Gate> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => context.read<AuthProvider>().restore());
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await context.read<AuthProvider>().restore();
+      await context.read<ConnectivityService>().init();
+      await context.read<SyncEngine>().refreshPending();
+      if (context.read<ConnectivityService>().online) {
+        await context.read<SyncEngine>().sync();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && context.read<ConnectivityService>().online) {
+      context.read<SyncEngine>().sync();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
-    final api = context.read<ApiClient>();
     if (!auth.ready) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const Scaffold(body: LoadingState(message: 'Menyiapkan LaundryPro…'));
     }
     if (!auth.loggedIn) {
-      return Scaffold(
-        body: Column(
-          children: [
-            Expanded(child: LoginScreen(onLoggedIn: auth.login)),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 24),
-              child: TextButton(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => TrackingScreen(api: api)),
-                ),
-                child: const Text('Lacak cucian tanpa login →'),
-              ),
-            ),
-          ],
-        ),
-      );
+      return const LoginScreen();
     }
-    return _HomeShell(api: api);
+    return const _HomeShell();
   }
 }
 
 class _HomeShell extends StatefulWidget {
-  const _HomeShell({required this.api});
-
-  final ApiClient api;
+  const _HomeShell();
 
   @override
   State<_HomeShell> createState() => _HomeShellState();
@@ -80,31 +89,84 @@ class _HomeShellState extends State<_HomeShell> {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
+    final sync = context.watch<SyncEngine>();
+    final conn = context.watch<ConnectivityService>();
     final courier = auth.isCourier;
+
+    if (auth.sessionExpired) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        auth.dismissExpired();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Sesi berakhir. Silakan masuk lagi.')),
+        );
+      });
+    }
+
     final tabs = courier
-        ? const ['Pickup', 'Lacak']
-        : const ['Order', 'Pickup', 'Lacak'];
+        ? const ['Pickup', 'Lacak', 'Lainnya']
+        : const ['Order', 'Pickup', 'Customer', 'Lainnya'];
     final pages = courier
-        ? [PickupsScreen(api: widget.api), TrackingScreen(api: widget.api)]
-        : [OrdersScreen(api: widget.api), PickupsScreen(api: widget.api), TrackingScreen(api: widget.api)];
+        ? const [PickupsScreen(), TrackScreen(), MoreScreen()]
+        : const [OrdersScreen(), PickupsScreen(), CustomersScreen(), MoreScreen()];
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('LaundryPro • ${auth.name ?? ''} (${auth.role ?? ''})'),
+        title: Text('${auth.name ?? ''} • ${auth.role ?? ''}'),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.logout),
-            tooltip: 'Keluar',
-            onPressed: () => auth.logout(),
+          if (!conn.online) const Padding(
+            padding: EdgeInsets.only(right: 4),
+            child: Icon(Icons.cloud_off_outlined),
+          ),
+          Stack(
+            alignment: Alignment.center,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.sync),
+                tooltip: 'Pusat sinkronisasi',
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const SyncCenterScreen()),
+                ),
+              ),
+              if (sync.pending > 0)
+                Positioned(
+                  right: 6,
+                  top: 6,
+                  child: CircleAvatar(
+                    radius: 9,
+                    child: Text('${sync.pending}', style: const TextStyle(fontSize: 10)),
+                  ),
+                ),
+            ],
           ),
         ],
       ),
-      body: pages[_tab.clamp(0, pages.length - 1)],
+      body: Column(
+        children: [
+          if (!conn.online) const OfflineBanner(),
+          Expanded(child: pages[_tab.clamp(0, pages.length - 1)]),
+        ],
+      ),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _tab.clamp(0, tabs.length - 1),
         onTap: (i) => setState(() => _tab = i),
-        items: [for (final t in tabs) BottomNavigationBarItem(icon: const Icon(Icons.local_laundry_service), label: t)],
+        type: BottomNavigationBarType.fixed,
+        items: [
+          for (var i = 0; i < tabs.length; i++)
+            BottomNavigationBarItem(
+              icon: Icon([Icons.receipt_long, Icons.local_shipping, Icons.people, Icons.menu][i.clamp(0, 3)]),
+              label: tabs[i],
+            ),
+        ],
       ),
+      floatingActionButton: !courier && _tab == 0
+          ? FloatingActionButton.extended(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const CreateOrderScreen()),
+              ),
+              icon: const Icon(Icons.add),
+              label: const Text('Order Baru'),
+            )
+          : null,
     );
   }
 }

@@ -34,7 +34,8 @@ class MemorySessionBackend implements SessionBackend {
   Future<void> delete(String key) async => _m.remove(key);
 }
 
-/// Penyimpanan sesi (Sanctum bearer token + info user).
+/// Penyimpanan sesi (Sanctum bearer token + info user). Token TIDAK PERNAH
+/// di SharedPreferences / log — hanya secure storage.
 class SessionStore {
   SessionStore([SessionBackend? backend]) : _b = backend ?? SecureSessionBackend();
 
