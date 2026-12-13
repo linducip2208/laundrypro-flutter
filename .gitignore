@@ -43,3 +43,9 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Release signing — JANGAN komit keystore & password ke git.
+# Backup android/laundrypro-release.jks + android/key.properties di lokasi aman
+# (mis. password manager). Kehilangan = tidak bisa update aplikasi di Play Store.
+/android/laundrypro-release.jks
+/android/key.properties
