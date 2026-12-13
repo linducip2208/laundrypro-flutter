@@ -51,8 +51,10 @@ class _ShiftsScreenState extends State<ShiftsScreen> {
       ),
     );
     if (ok != true) return;
+    if (!mounted) return;
+    final api = context.read<ApiClient>();
     try {
-      final res = await context.read<ApiClient>().post(
+      final res = await api.post(
           '/shifts/${s['id']}/close', body: {'closing_balance_idr': int.tryParse(amount.text) ?? 0});
       final variance = (res as Map)['data'] is Map ? (res['data'] as Map)['variance'] : 0;
       if (mounted) {
@@ -112,8 +114,10 @@ class _ShiftsScreenState extends State<ShiftsScreen> {
       ),
     );
     if (ok != true) return;
+    if (!mounted) return;
+    final api = context.read<ApiClient>();
     try {
-      await context.read<ApiClient>().post('/shifts/open',
+      await api.post('/shifts/open',
           body: {'outlet_id': outletId, 'opening_balance_idr': int.tryParse(amount.text) ?? 0});
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Shift dibuka.')));
@@ -152,7 +156,7 @@ class _ShiftsScreenState extends State<ShiftsScreen> {
             if (list.isEmpty) return const EmptyState(message: 'Belum ada shift.');
             return ListView.separated(
               itemCount: list.length,
-              separatorBuilder: (_, __) => const Divider(height: 1),
+              separatorBuilder: (_, _) => const Divider(height: 1),
               itemBuilder: (_, i) {
                 final s = list[i];
                 final open = s['status'] == 'open';
@@ -386,7 +390,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             if (list.isEmpty) return const EmptyState(message: 'Belum ada notifikasi.');
             return ListView.separated(
               itemCount: list.length,
-              separatorBuilder: (_, __) => const Divider(height: 1),
+              separatorBuilder: (_, _) => const Divider(height: 1),
               itemBuilder: (_, i) => ListTile(
                 leading: const Icon(Icons.notifications_outlined),
                 title: Text('${list[i]['channel'] ?? ''} → ${list[i]['recipient'] ?? ''}'),

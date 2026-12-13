@@ -36,6 +36,8 @@ class SyncEngine extends ChangeNotifier {
     _lastError = null;
     notifyListeners();
     try {
+      // Reclaim item yang stuck 'syncing' (mis. crash saat sync) → pending.
+      await LocalDb.instance.reclaimSyncing();
       final items = await LocalDb.instance.pending(limit: 20);
       for (final item in items) {
         final id = item['id'] as int;
@@ -92,7 +94,11 @@ class SyncEngine extends ChangeNotifier {
             body: payload['body'], idempotencyKey: key);
       case 'pickup.status':
         await _api.post('/pickups/${payload['pickupId']}/status',
-            body: {'to_status': payload['to']}, idempotencyKey: key);
+            body: {
+              'to_status': payload['to'],
+              if (payload['remarks'] != null) 'notes': payload['remarks'],
+            },
+            idempotencyKey: key);
       default:
         throw ApiException('Op sync tidak dikenal: $op', 422);
     }

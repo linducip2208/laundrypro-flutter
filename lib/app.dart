@@ -41,11 +41,17 @@ class _GateState extends State<_Gate> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      await context.read<AuthProvider>().restore();
-      await context.read<ConnectivityService>().init();
-      await context.read<SyncEngine>().refreshPending();
-      if (context.read<ConnectivityService>().online) {
-        await context.read<SyncEngine>().sync();
+      final auth = context.read<AuthProvider>();
+      final conn = context.read<ConnectivityService>();
+      final sync = context.read<SyncEngine>();
+      await auth.restore();
+      if (!mounted) return;
+      await conn.init();
+      if (!mounted) return;
+      await sync.refreshPending();
+      if (!mounted) return;
+      if (conn.online) {
+        await sync.sync();
       }
     });
   }

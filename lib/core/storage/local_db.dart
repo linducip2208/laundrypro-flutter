@@ -151,6 +151,16 @@ class LocalDb {
     }, where: 'id = ?', whereArgs: [id]);
   }
 
+  /// Kembalikan item 'syncing' yang menggantung (crash) ke 'pending'.
+  Future<int> reclaimSyncing() async {
+    final d = await db;
+    return d.update(
+      'outbox',
+      {'status': 'pending', 'updated_at': DateTime.now().millisecondsSinceEpoch},
+      where: "status = 'syncing'",
+    );
+  }
+
   Future<void> markDead(int id, String error) async {
     final d = await db;
     await d.rawUpdate(

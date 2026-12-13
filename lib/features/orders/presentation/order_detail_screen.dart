@@ -130,8 +130,10 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       ),
     );
     if (ok != true) return;
+    if (!mounted) return;
     try {
-      await context.read<OrdersRepository>().recordPayment(widget.orderId, {
+      final repo = context.read<OrdersRepository>();
+      await repo.recordPayment(widget.orderId, {
         'method': method,
         'amount_idr': int.tryParse(amount.text) ?? 0,
         'reference': 'FL-${DateTime.now().millisecondsSinceEpoch}',
@@ -164,8 +166,10 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       ),
     );
     if (ok != true) return;
+    if (!mounted) return;
     try {
-      await context.read<OrdersRepository>().cancel(widget.orderId);
+      final repo = context.read<OrdersRepository>();
+      await repo.cancel(widget.orderId);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Order dibatalkan.')));
         _reload();

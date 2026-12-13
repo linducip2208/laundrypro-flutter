@@ -25,9 +25,14 @@ class AuthProvider extends ChangeNotifier {
   String? get name => _name;
   bool get sessionExpired => _expired;
 
-  bool get isCourier => _role == 'kurir';
-  bool get canSeeMoney =>
-      _role == 'owner' || _role == 'manager' || _role == 'super-admin' || _role == 'superadmin';
+  bool get isCourier => _normalizeRole(_role) == 'kurir';
+  bool get canSeeMoney {
+    final r = _normalizeRole(_role);
+    return r == 'owner' || r == 'manager' || r == 'superadmin';
+  }
+
+  static String _normalizeRole(String? role) =>
+      (role ?? '').toLowerCase().replaceAll(RegExp(r'[\s_\-]+'), '');
 
   /// Restore sesi: ada token → validasi ke server. Token basi/invalid → logout.
   Future<void> restore() async {
@@ -53,10 +58,16 @@ class AuthProvider extends ChangeNotifier {
     final me = await _api.get('/auth/me');
     final m = Map<String, dynamic>.from(me as Map);
     final user = m['user'] is Map ? Map<String, dynamic>.from(m['user'] as Map) : m;
-    _role = (m['role'] ?? user['role'] ?? await _session.role() ?? 'customer').toString();
+    final rawRole = (m['role'] ?? user['role'] ?? await _session.role() ?? 'customer').toString();
+    _role = _denormalizeRole(_normalizeRole(rawRole));
     _name = (user['name'] ?? await _session.name() ?? '').toString();
     _expired = false;
     notifyListeners();
+  }
+
+  static String _denormalizeRole(String normalized) {
+    if (normalized == 'superadmin') return 'super-admin';
+    return normalized;
   }
 
   Future<void> login(String email, String password) async {
