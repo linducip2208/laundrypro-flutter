@@ -4,9 +4,21 @@ import 'package:provider/provider.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_states.dart';
+import '../../catalog/data/catalog_repository.dart';
 import '../data/orders_repository.dart';
 
-const _flow = ['received', 'washing', 'drying', 'ironing', 'packing', 'ready', 'delivered', 'completed'];
+const _flowMap = {
+  'received': ['washing', 'cancelled'],
+  'washing': ['drying', 'cancelled'],
+  'drying': ['ironing', 'cancelled'],
+  'ironing': ['quality_control', 'packing', 'cancelled'],
+  'quality_control': ['packing', 'cancelled'],
+  'packing': ['ready', 'cancelled'],
+  'ready': ['delivered', 'completed', 'cancelled'],
+  'delivered': ['completed'],
+  'completed': <String>[],
+  'cancelled': <String>[],
+};
 const _payMethods = ['cash', 'transfer', 'qris', 'ewallet', 'card', 'deposit'];
 
 /// Detail order: item, status history, pembayaran + catat bayar, majukan status.
@@ -42,10 +54,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
 
   void _reload() => setState(() => _future = _load());
 
-  Future<void> _advance(String cur) async {
-    final i = _flow.indexOf(cur);
-    if (i < 0 || i + 1 >= _flow.length) return;
-    final next = _flow[i + 1];
+  Future<void> _advance(String next) async {
     try {
       await context.read<OrdersRepository>().updateStatus(widget.orderId, next);
       if (mounted) {
@@ -60,6 +69,33 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             const SnackBar(content: Text('Offline — status antre sync.')));
         _reload();
       }
+    }
+  }
+
+  Future<void> _receiptDialog() async {
+    try {
+      final data = await context.read<CatalogRepository>().receipt(widget.orderId);
+      if (!mounted) return;
+      showDialog(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text('Struk ${data['order_no'] ?? ''}'),
+          content: SingleChildScrollView(
+            child: Text(
+              '${(data['outlet'] is Map ? data['outlet']['name'] : '') ?? ''}\n'
+              'Total ${idr((data['total_idr'] as num?) ?? 0)}\n'
+              'Bayar ${idr((data['paid_idr'] as num?) ?? 0)}\n'
+              'Sisa ${idr((data['outstanding_idr'] as num?) ?? 0)}\n'
+              'Status ${data['status'] ?? ''} • ${data['payment_status'] ?? ''}',
+            ),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Tutup'))],
+        ),
+      );
+    } on ApiException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } on NetworkException {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Offline — struk butuh koneksi.')));
     }
   }
 
@@ -220,24 +256,32 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: FilledButton.icon(
-                        onPressed: () => _advance('${o['status'] ?? ''}'),
-                        icon: const Icon(Icons.arrow_forward),
-                        label: const Text('Status lanjut'),
+                      child: OutlinedButton.icon(
+                        onPressed: _receiptDialog,
+                        icon: const Icon(Icons.receipt_outlined),
+                        label: const Text('Struk'),
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
-                if ('${o['status'] ?? ''}' != 'completed' && '${o['status'] ?? ''}' != 'cancelled')
-                  SizedBox(
-                    width: double.infinity,
-                    child: TextButton.icon(
-                      onPressed: _cancelOrder,
-                      icon: const Icon(Icons.cancel_outlined),
-                      label: const Text('Batalkan order'),
-                    ),
-                  ),
+                Builder(builder: (_) {
+                  final cur = '${o['status'] ?? ''}';
+                  final nexts = _flowMap[cur] ?? const <String>[];
+                  if (nexts.isEmpty) return const SizedBox.shrink();
+                  return Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final n in nexts)
+                        FilledButton.tonalIcon(
+                          onPressed: () => n == 'cancelled' ? _cancelOrder() : _advance(n),
+                          icon: Icon(n == 'cancelled' ? Icons.cancel_outlined : Icons.arrow_forward),
+                          label: Text(n),
+                        ),
+                    ],
+                  );
+                }),
               ],
             );
           },
