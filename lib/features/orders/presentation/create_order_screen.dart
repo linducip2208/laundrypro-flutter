@@ -20,13 +20,15 @@ class _Item {
   _Item(this.service, this.qty);
 
   final Map<String, dynamic> service;
-  double qty;
+  int qty;
 }
 
 class _CreateOrderScreenState extends State<CreateOrderScreen> {
   final _phone = TextEditingController();
   final _name = TextEditingController();
   final _voucher = TextEditingController();
+  final _serviceSearch = TextEditingController();
+  String _serviceQuery = '';
   int? _outletId;
   final List<_Item> _items = [];
   int _voucherDiscount = 0;
@@ -48,6 +50,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
     _phone.dispose();
     _name.dispose();
     _voucher.dispose();
+    _serviceSearch.dispose();
     super.dispose();
   }
 
@@ -78,11 +81,17 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
     }
   }
 
+  List<Map<String, dynamic>> get _filteredServices {
+    if (_serviceQuery.isEmpty) return _services;
+    final q = _serviceQuery.toLowerCase();
+    return _services.where((s) => '${s['name'] ?? ''}'.toLowerCase().contains(q)).toList();
+  }
+
   int get _subtotal {
     var t = 0;
     for (final it in _items) {
       final price = _priceOf(it.service);
-      t += (it.qty * price).round();
+      t += it.qty * price;
     }
     return t;
   }
@@ -234,23 +243,40 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                 ],
               ),
             ),
+          TextField(
+            controller: _serviceSearch,
+            decoration: const InputDecoration(
+              labelText: 'Cari layanan…',
+              prefixIcon: Icon(Icons.search),
+              border: OutlineInputBorder(),
+            ),
+            onChanged: (v) => setState(() => _serviceQuery = v.trim()),
+          ),
+          const SizedBox(height: 6),
           Wrap(
             spacing: 6,
             children: [
-              for (final s in _services.take(12))
+              for (final s in _filteredServices)
                 ActionChip(
                   label: Text('${s['name']}'),
                   onPressed: () => setState(() {
                     final ix = _items.indexWhere((e) => e.service['id'] == s['id']);
                     if (ix >= 0) {
-                      _items[ix].qty++;
+                      _items[ix].qty = (_items[ix].qty + 1).clamp(1, 999);
                     } else {
                       _items.add(_Item(s, 1));
                     }
                   }),
                 ),
+              if (_filteredServices.isEmpty) const Text('Tidak ada layanan cocok.'),
             ],
           ),
+          if (_services.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text('Menampilkan ${_filteredServices.length} dari ${_services.length} layanan.',
+                  style: const TextStyle(fontSize: 11)),
+            ),
           const SizedBox(height: 8),
           Row(
             children: [

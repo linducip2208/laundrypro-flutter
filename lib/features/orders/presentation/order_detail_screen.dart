@@ -115,6 +115,35 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     }
   }
 
+  Future<void> _cancelOrder() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Batalkan order?'),
+        content: const Text('Order yang dibatalkan tidak bisa diproses lagi.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Tidak')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Ya, batalkan')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await context.read<OrdersRepository>().cancel(widget.orderId);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Order dibatalkan.')));
+        _reload();
+      }
+    } on ApiException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } on NetworkException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Offline — pembatalan antre sync.')));
+        _reload();
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -199,6 +228,16 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 8),
+                if ('${o['status'] ?? ''}' != 'completed' && '${o['status'] ?? ''}' != 'cancelled')
+                  SizedBox(
+                    width: double.infinity,
+                    child: TextButton.icon(
+                      onPressed: _cancelOrder,
+                      icon: const Icon(Icons.cancel_outlined),
+                      label: const Text('Batalkan order'),
+                    ),
+                  ),
               ],
             );
           },

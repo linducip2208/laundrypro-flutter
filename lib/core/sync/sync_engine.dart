@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:sqflite/sqflite.dart';
 
 import '../network/api_client.dart';
 import '../network/api_exception.dart';
@@ -46,9 +48,9 @@ class SyncEngine extends ChangeNotifier {
           await _push(item);
           await LocalDb.instance.markSynced(id);
         } on ApiException catch (e) {
-          // 4xx permanen (validasi/otorisasi) → jangan retry selamanya.
+          // 4xx permanen (validasi/otorisasi, kecuali 429) → dead, jangan retry selamanya.
           if (e.statusCode >= 400 && e.statusCode < 500 && e.statusCode != 429) {
-            await LocalDb.instance.markFailed(id, e.message);
+            await LocalDb.instance.markDead(id, e.message);
           } else {
             await LocalDb.instance.markFailed(id, e.message);
           }
@@ -105,13 +107,17 @@ class SyncEngine extends ChangeNotifier {
       await db.delete('cache_orders', where: 'id = ?', whereArgs: [int.tryParse(tempId) ?? 0]);
     }
     if (data['id'] != null) {
-      await db.insert('cache_orders', {
-        'id': (data['id'] as num).toInt(),
-        'code': data['order_no']?.toString(),
-        'status': data['status']?.toString(),
-        'payload': jsonEncode(data),
-        'updated_at': DateTime.now().millisecondsSinceEpoch,
-      });
+      await db.insert(
+        'cache_orders',
+        {
+          'id': (data['id'] as num).toInt(),
+          'code': data['order_no']?.toString(),
+          'status': data['status']?.toString(),
+          'payload': jsonEncode(data),
+          'updated_at': DateTime.now().millisecondsSinceEpoch,
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
     }
   }
 }
@@ -122,13 +128,15 @@ class ConnectivityService extends ChangeNotifier {
 
   final SyncEngine _sync;
   bool _online = true;
+  StreamSubscription<List<ConnectivityResult>>? _sub;
 
   bool get online => _online;
 
   Future<void> init() async {
     final c = await Connectivity().checkConnectivity();
     _online = !c.contains(ConnectivityResult.none);
-    Connectivity().onConnectivityChanged.listen((results) async {
+    await _sub?.cancel();
+    _sub = Connectivity().onConnectivityChanged.listen((results) async {
       final now = !results.contains(ConnectivityResult.none);
       if (now && !_online) {
         _online = true;
@@ -140,5 +148,11 @@ class ConnectivityService extends ChangeNotifier {
       }
     });
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
   }
 }

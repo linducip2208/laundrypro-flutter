@@ -7,8 +7,8 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_states.dart';
 import '../../catalog/data/catalog_repository.dart';
 
-Future<List<Map<String, dynamic>>> _getList(BuildContext context, String path) async {
-  final res = await context.read<ApiClient>().get(path);
+Future<List<Map<String, dynamic>>> _getList(ApiClient api, String path) async {
+  final res = await api.get(path);
   if (res is Map && res['data'] is List) {
     return (res['data'] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
   }
@@ -17,73 +17,109 @@ Future<List<Map<String, dynamic>>> _getList(BuildContext context, String path) a
 }
 
 /// Daftar outlet tenant.
-class OutletsScreen extends StatelessWidget {
+class OutletsScreen extends StatefulWidget {
   const OutletsScreen({super.key});
+
+  @override
+  State<OutletsScreen> createState() => _OutletsScreenState();
+}
+
+class _OutletsScreenState extends State<OutletsScreen> {
+  late Future<List<Map<String, dynamic>>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _getList(context.read<ApiClient>(), '/outlets');
+  }
+
+  void _reload() => setState(() => _future = _getList(context.read<ApiClient>(), '/outlets'));
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Outlet')),
-      body: FutureBuilder<List<Map<String, dynamic>>>(
-        future: _getList(context, '/outlets'),
-        builder: (ctx, snap) {
-          if (snap.connectionState == ConnectionState.waiting) return const LoadingState();
-          if (snap.hasError) {
-            return ErrorState(
-              message: snap.error is ApiException ? (snap.error as ApiException).message : 'Gagal memuat.',
-              offline: snap.error is NetworkException,
-              onRetry: () async => (ctx as Element).markNeedsBuild(),
+      body: RefreshIndicator(
+        onRefresh: () async => _reload(),
+        child: FutureBuilder<List<Map<String, dynamic>>>(
+          future: _future,
+          builder: (ctx, snap) {
+            if (snap.connectionState == ConnectionState.waiting) return const LoadingState();
+            if (snap.hasError) {
+              return ErrorState(
+                message: snap.error is ApiException ? (snap.error as ApiException).message : 'Gagal memuat.',
+                offline: snap.error is NetworkException,
+                onRetry: () async => _reload(),
+              );
+            }
+            final list = snap.data ?? [];
+            if (list.isEmpty) return const EmptyState(message: 'Belum ada outlet.');
+            return ListView.separated(
+              itemCount: list.length,
+              separatorBuilder: (_, __) => const Divider(height: 1),
+              itemBuilder: (_, i) => ListTile(
+                leading: const Icon(Icons.store_outlined),
+                title: Text('${list[i]['name']}'),
+                subtitle: Text('${list[i]['city'] ?? ''} • ${list[i]['phone'] ?? ''}'),
+              ),
             );
-          }
-          final list = snap.data ?? [];
-          if (list.isEmpty) return const EmptyState(message: 'Belum ada outlet.');
-          return ListView.separated(
-            itemCount: list.length,
-            separatorBuilder: (_, __) => const Divider(height: 1),
-            itemBuilder: (_, i) => ListTile(
-              leading: const Icon(Icons.store_outlined),
-              title: Text('${list[i]['name']}'),
-              subtitle: Text('${list[i]['city'] ?? ''} • ${list[i]['phone'] ?? ''}'),
-            ),
-          );
-        },
+          },
+        ),
       ),
     );
   }
 }
 
 /// Daftar layanan + harga (cache offline via repository).
-class ServicesScreen extends StatelessWidget {
+class ServicesScreen extends StatefulWidget {
   const ServicesScreen({super.key});
+
+  @override
+  State<ServicesScreen> createState() => _ServicesScreenState();
+}
+
+class _ServicesScreenState extends State<ServicesScreen> {
+  late Future<List<Map<String, dynamic>>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = context.read<CatalogRepository>().services();
+  }
+
+  void _reload() => setState(() => _future = context.read<CatalogRepository>().services());
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Layanan')),
-      body: FutureBuilder<List<Map<String, dynamic>>>(
-        future: context.read<CatalogRepository>().services(),
-        builder: (ctx, snap) {
-          if (snap.connectionState == ConnectionState.waiting) return const LoadingState();
-          if (snap.hasError) {
-            return ErrorState(
-              message: snap.error is ApiException ? (snap.error as ApiException).message : 'Gagal memuat.',
-              offline: snap.error is NetworkException,
-              onRetry: () async => (ctx as Element).markNeedsBuild(),
+      body: RefreshIndicator(
+        onRefresh: () async => _reload(),
+        child: FutureBuilder<List<Map<String, dynamic>>>(
+          future: _future,
+          builder: (ctx, snap) {
+            if (snap.connectionState == ConnectionState.waiting) return const LoadingState();
+            if (snap.hasError) {
+              return ErrorState(
+                message: snap.error is ApiException ? (snap.error as ApiException).message : 'Gagal memuat.',
+                offline: snap.error is NetworkException,
+                onRetry: () async => _reload(),
+              );
+            }
+            final list = snap.data ?? [];
+            if (list.isEmpty) return const EmptyState(message: 'Belum ada layanan.');
+            return ListView.separated(
+              itemCount: list.length,
+              separatorBuilder: (_, __) => const Divider(height: 1),
+              itemBuilder: (_, i) => ListTile(
+                leading: const Icon(Icons.local_laundry_service_outlined),
+                title: Text('${list[i]['name']}'),
+                subtitle: Text('${list[i]['unit'] ?? ''}'),
+                trailing: Text(idr((list[i]['price_idr'] ?? list[i]['default_price_idr'] as num?) ?? 0)),
+              ),
             );
-          }
-          final list = snap.data ?? [];
-          if (list.isEmpty) return const EmptyState(message: 'Belum ada layanan.');
-          return ListView.separated(
-            itemCount: list.length,
-            separatorBuilder: (_, __) => const Divider(height: 1),
-            itemBuilder: (_, i) => ListTile(
-              leading: const Icon(Icons.local_laundry_service_outlined),
-              title: Text('${list[i]['name']}'),
-              subtitle: Text('${list[i]['unit'] ?? ''}'),
-              trailing: Text(idr((list[i]['price_idr'] ?? list[i]['default_price_idr'] as num?) ?? 0)),
-            ),
-          );
-        },
+          },
+        ),
       ),
     );
   }
@@ -99,15 +135,24 @@ class InventoryScreen extends StatefulWidget {
 
 class _InventoryScreenState extends State<InventoryScreen> {
   bool _lowOnly = false;
+  late Future<List<Map<String, dynamic>>> _future;
 
-  Future<List<Map<String, dynamic>>> _load() async {
+  @override
+  void initState() {
+    super.initState();
+    _future = _load(_lowOnly);
+  }
+
+  Future<List<Map<String, dynamic>>> _load(bool lowOnly) async {
     final res = await context.read<ApiClient>().get('/inventory', query: {
-      if (_lowOnly) 'low_stock': '1',
+      if (lowOnly) 'low_stock': '1',
       'per_page': '50',
     });
     final m = Map<String, dynamic>.from(res as Map);
     return ((m['data'] as List?) ?? []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
   }
+
+  void _reload() => setState(() => _future = _load(_lowOnly));
 
   @override
   Widget build(BuildContext context) {
@@ -118,27 +163,30 @@ class _InventoryScreenState extends State<InventoryScreen> {
           FilterChip(
             label: const Text('Menipis'),
             selected: _lowOnly,
-            onSelected: (v) => setState(() => _lowOnly = v),
+            onSelected: (v) => setState(() {
+              _lowOnly = v;
+              _future = _load(_lowOnly);
+            }),
           ),
           const SizedBox(width: 8),
         ],
       ),
-      body: FutureBuilder<List<Map<String, dynamic>>>(
-        future: _load(),
-        builder: (ctx, snap) {
-          if (snap.connectionState == ConnectionState.waiting) return const LoadingState();
-          if (snap.hasError) {
-            return ErrorState(
-              message: snap.error is ApiException ? (snap.error as ApiException).message : 'Gagal memuat.',
-              offline: snap.error is NetworkException,
-              onRetry: () async => setState(() {}),
-            );
-          }
-          final list = snap.data ?? [];
-          if (list.isEmpty) return const EmptyState(message: 'Stok aman / belum ada item.');
-          return RefreshIndicator(
-            onRefresh: () async => setState(() {}),
-            child: ListView.separated(
+      body: RefreshIndicator(
+        onRefresh: () async => _reload(),
+        child: FutureBuilder<List<Map<String, dynamic>>>(
+          future: _future,
+          builder: (ctx, snap) {
+            if (snap.connectionState == ConnectionState.waiting) return const LoadingState();
+            if (snap.hasError) {
+              return ErrorState(
+                message: snap.error is ApiException ? (snap.error as ApiException).message : 'Gagal memuat.',
+                offline: snap.error is NetworkException,
+                onRetry: () async => _reload(),
+              );
+            }
+            final list = snap.data ?? [];
+            if (list.isEmpty) return const EmptyState(message: 'Stok aman / belum ada item.');
+            return ListView.separated(
               itemCount: list.length,
               separatorBuilder: (_, __) => const Divider(height: 1),
               itemBuilder: (_, i) {
@@ -157,9 +205,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
                           fontWeight: FontWeight.bold)),
                 );
               },
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/network/api_exception.dart';
+import '../../pickups/presentation/pickups_screen.dart';
 import 'auth_provider.dart';
 
 /// Login email+password backend (Sanctum). Validasi form + error per kode.
@@ -89,6 +91,28 @@ class _LoginScreenState extends State<LoginScreen> {
                             dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
                         : const Text('Masuk'),
                   ),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => Scaffold(
+                          appBar: AppBar(title: const Text('Lacak Cucian')),
+                          body: const TrackScreen(),
+                        ),
+                      ),
+                    ),
+                    icon: const Icon(Icons.search),
+                    label: const Text('Lacak tanpa login'),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  '${AppEnv.name} • ${AppEnv.apiBaseUrl}',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
             ),

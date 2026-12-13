@@ -90,4 +90,12 @@ class CatalogRepository {
     final res = await _api.post('/vouchers/check', body: {'code': code, 'subtotal_idr': subtotalIdr});
     return Map<String, dynamic>.from((res as Map)['data'] as Map);
   }
+
+  Future<Map<String, dynamic>> createCustomer(Map<String, dynamic> body) async {
+    final res = await _api.post('/customers', body: body);
+    final data = res is Map && res['data'] is Map
+        ? Map<String, dynamic>.from(res['data'] as Map)
+        : Map<String, dynamic>.from(res as Map);
+    return data;
+  }
 }

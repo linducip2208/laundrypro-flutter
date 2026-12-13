@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/storage/local_db.dart';
 import '../../../core/sync/sync_engine.dart';
 import '../../auth/presentation/auth_provider.dart';
 import '../../ops/presentation/master_screens.dart';
@@ -50,17 +51,49 @@ class MoreScreen extends StatelessWidget {
   }
 }
 
-/// Pusat sinkronisasi: antrean outbox + sync manual + error terakhir.
-class SyncCenterScreen extends StatelessWidget {
+/// Pusat sinkronisasi: antrean outbox + sync manual + error terakhir + daftar item.
+class SyncCenterScreen extends StatefulWidget {
   const SyncCenterScreen({super.key});
+
+  @override
+  State<SyncCenterScreen> createState() => _SyncCenterScreenState();
+}
+
+class _SyncCenterScreenState extends State<SyncCenterScreen> {
+  late Future<List<Map<String, Object?>>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = LocalDb.instance.pending(limit: 50);
+  }
+
+  void _reload() => setState(() => _future = LocalDb.instance.pending(limit: 50));
 
   @override
   Widget build(BuildContext context) {
     final sync = context.watch<SyncEngine>();
     return Scaffold(
-      appBar: AppBar(title: const Text('Sinkronisasi')),
+      appBar: AppBar(
+        title: const Text('Sinkronisasi'),
+        actions: [
+          TextButton(
+            onPressed: sync.syncing
+                ? null
+                : () async {
+                    await LocalDb.instance.clearDead();
+                    await sync.refreshPending();
+                    _reload();
+                  },
+            child: const Text('Hapus gagal'),
+          ),
+        ],
+      ),
       body: RefreshIndicator(
-        onRefresh: () => sync.sync(),
+        onRefresh: () async {
+          await sync.sync();
+          _reload();
+        },
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -73,7 +106,12 @@ class SyncCenterScreen extends StatelessWidget {
                 title: Text(sync.syncing ? 'Menyinkronkan…' : 'Antrean: ${sync.pending}'),
                 subtitle: sync.lastError != null ? Text('Terakhir: ${sync.lastError}') : null,
                 trailing: FilledButton.tonal(
-                  onPressed: sync.syncing ? null : () => sync.sync(),
+                  onPressed: sync.syncing
+                      ? null
+                      : () async {
+                          await sync.sync();
+                          _reload();
+                        },
                   child: const Text('Sync sekarang'),
                 ),
               ),
@@ -84,6 +122,45 @@ class SyncCenterScreen extends StatelessWidget {
               'antri di sini dan terkirim otomatis saat online. Server idempoten — '
               'retry tidak menggandakan data.',
               style: TextStyle(fontSize: 12),
+            ),
+            const SizedBox(height: 12),
+            FutureBuilder<List<Map<String, Object?>>>(
+              future: _future,
+              builder: (ctx, snap) {
+                if (snap.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final list = snap.data ?? [];
+                if (list.isEmpty) return const Text('Antrean kosong — semua sudah sync.');
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Detail antrean (${list.length})', style: Theme.of(context).textTheme.titleSmall),
+                    const SizedBox(height: 8),
+                    for (final it in list)
+                      Card(
+                        child: ListTile(
+                          dense: true,
+                          leading: Icon(
+                            '${it['status']}' == 'dead' ? Icons.error_outline : Icons.pending_outlined,
+                          ),
+                          title: Text('${it['op']} • ${it['entity']} #${it['entity_local_id'] ?? ''}'),
+                          subtitle: Text(
+                              'attempts: ${it['attempts']} • ${it['last_error'] ?? 'menunggu sync'}\nkey: ${it['idempotency_key']}'),
+                          trailing: IconButton(
+                            tooltip: 'Hapus',
+                            icon: const Icon(Icons.delete_outline),
+                            onPressed: () async {
+                              await LocalDb.instance.deleteById(it['id'] as int);
+                              await sync.refreshPending();
+                              _reload();
+                            },
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
             ),
           ],
         ),

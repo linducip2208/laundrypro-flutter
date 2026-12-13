@@ -147,9 +147,26 @@ class LocalDb {
     final d = await db;
     await d.update('outbox', {
       'status': 'syncing',
-      'attempts': 0, // di-increment manual oleh sync engine via raw
       'updated_at': DateTime.now().millisecondsSinceEpoch
     }, where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<void> markDead(int id, String error) async {
+    final d = await db;
+    await d.rawUpdate(
+      "UPDATE outbox SET status='dead', attempts=attempts+1, last_error=?, updated_at=? WHERE id=?",
+      [error, DateTime.now().millisecondsSinceEpoch, id],
+    );
+  }
+
+  Future<void> clearDead() async {
+    final d = await db;
+    await d.delete('outbox', where: "status = 'dead'");
+  }
+
+  Future<void> deleteById(int id) async {
+    final d = await db;
+    await d.delete('outbox', where: 'id = ?', whereArgs: [id]);
   }
 
   Future<void> markFailed(int id, String error) async {

@@ -6,6 +6,8 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_states.dart';
 import '../../auth/presentation/auth_provider.dart';
+import '../../more/presentation/more_screen.dart';
+import '../../orders/presentation/create_order_screen.dart';
 
 /// Dashboard operasional (PH24): metrik nyata + quick actions.
 class DashboardScreen extends StatefulWidget {
@@ -64,34 +66,61 @@ class _DashboardScreenState extends State<DashboardScreen> {
               {'label': 'Piutang', 'value': idr((d['outstanding_idr'] as num?) ?? 0), 'icon': Icons.account_balance_wallet},
             ],
           ];
-          return GridView.builder(
+          return ListView(
             padding: const EdgeInsets.all(12),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              childAspectRatio: 1.6,
-              crossAxisSpacing: 8,
-              mainAxisSpacing: 8,
-            ),
-            itemCount: cards.length,
-            itemBuilder: (_, i) {
-              final c = cards[i];
-              return Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(c['icon'] as IconData, size: 22),
-                      const SizedBox(height: 6),
-                      Text('${c['value']}',
-                          style: Theme.of(context).textTheme.titleLarge),
-                      Text('${c['label']}', style: Theme.of(context).textTheme.bodySmall),
-                    ],
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.tonalIcon(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const CreateOrderScreen()),
+                    ),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Order Baru'),
                   ),
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const SyncCenterScreen()),
+                    ),
+                    icon: const Icon(Icons.sync),
+                    label: const Text('Sync'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  childAspectRatio: 1.6,
+                  crossAxisSpacing: 8,
+                  mainAxisSpacing: 8,
                 ),
-              );
-            },
+                itemCount: cards.length,
+                itemBuilder: (_, i) {
+                  final c = cards[i];
+                  return Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(c['icon'] as IconData, size: 22),
+                          const SizedBox(height: 6),
+                          Text('${c['value']}',
+                              style: Theme.of(context).textTheme.titleLarge),
+                          Text('${c['label']}', style: Theme.of(context).textTheme.bodySmall),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
           );
         },
       ),

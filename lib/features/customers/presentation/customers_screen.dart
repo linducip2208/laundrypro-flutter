@@ -42,64 +42,110 @@ class _CustomersScreenState extends State<CustomersScreen> {
     _debounce = Timer(const Duration(milliseconds: 400), () => setState(() => _future = _load(v.trim())));
   }
 
+  Future<void> _addDialog() async {
+    final name = TextEditingController();
+    final phone = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Customer baru'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: name, decoration: const InputDecoration(labelText: 'Nama', border: OutlineInputBorder())),
+            const SizedBox(height: 8),
+            TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'No. HP', border: OutlineInputBorder())),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Simpan')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    if (name.text.trim().isEmpty || phone.text.trim().isEmpty) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Nama & HP wajib diisi.')));
+      return;
+    }
+    try {
+      await context.read<CatalogRepository>().createCustomer({'name': name.text.trim(), 'phone': phone.text.trim()});
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Customer ditambahkan.')));
+        setState(() => _future = _load(_search.text.trim()));
+      }
+    } on ApiException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } on NetworkException {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Offline — tambah customer butuh koneksi.')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: TextField(
-            controller: _search,
-            decoration: const InputDecoration(
-              labelText: 'Cari nama / HP',
-              prefixIcon: Icon(Icons.search),
-              border: OutlineInputBorder(),
+    return Scaffold(
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _addDialog,
+        icon: const Icon(Icons.person_add_outlined),
+        label: const Text('Customer'),
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: TextField(
+              controller: _search,
+              decoration: const InputDecoration(
+                labelText: 'Cari nama / HP',
+                prefixIcon: Icon(Icons.search),
+                border: OutlineInputBorder(),
+              ),
+              onChanged: _onSearch,
             ),
-            onChanged: _onSearch,
           ),
-        ),
-        Expanded(
-          child: RefreshIndicator(
-            onRefresh: () async => setState(() => _future = _load(_search.text.trim())),
-            child: FutureBuilder<List<Map<String, dynamic>>>(
-              future: _future,
-              builder: (ctx, snap) {
-                if (snap.connectionState == ConnectionState.waiting) {
-                  return const LoadingState();
-                }
-                if (snap.hasError) {
-                  final e = snap.error;
-                  return ErrorState(
-                    message: e is ApiException ? e.message : 'Gagal memuat customer.',
-                    offline: e is NetworkException,
-                    onRetry: () async => setState(() => _future = _load(_search.text.trim())),
-                  );
-                }
-                final list = snap.data ?? [];
-                if (list.isEmpty) return const EmptyState(message: 'Tidak ada customer.');
-                return ListView.separated(
-                  itemCount: list.length,
-                  separatorBuilder: (_, __) => const Divider(height: 1),
-                  itemBuilder: (_, i) {
-                    final c = list[i];
-                    return ListTile(
-                      leading: const CircleAvatar(child: Icon(Icons.person)),
-                      title: Text('${c['name'] ?? '-'}'),
-                      subtitle: Text('${c['phone'] ?? ''} • ${c['total_orders'] ?? 0} order'),
-                      trailing: (c['loyalty_points'] as num?) != null
-                          ? Chip(label: Text('${c['loyalty_points']} pts'), visualDensity: VisualDensity.compact)
-                          : null,
-                      onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                        builder: (_) => CustomerDetailScreen(customer: c),
-                      )),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: () async => setState(() => _future = _load(_search.text.trim())),
+              child: FutureBuilder<List<Map<String, dynamic>>>(
+                future: _future,
+                builder: (ctx, snap) {
+                  if (snap.connectionState == ConnectionState.waiting) {
+                    return const LoadingState();
+                  }
+                  if (snap.hasError) {
+                    final e = snap.error;
+                    return ErrorState(
+                      message: e is ApiException ? e.message : 'Gagal memuat customer.',
+                      offline: e is NetworkException,
+                      onRetry: () async => setState(() => _future = _load(_search.text.trim())),
                     );
-                  },
-                );
-              },
+                  }
+                  final list = snap.data ?? [];
+                  if (list.isEmpty) return const EmptyState(message: 'Tidak ada customer.');
+                  return ListView.separated(
+                    itemCount: list.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    itemBuilder: (_, i) {
+                      final c = list[i];
+                      return ListTile(
+                        leading: const CircleAvatar(child: Icon(Icons.person)),
+                        title: Text('${c['name'] ?? '-'}'),
+                        subtitle: Text('${c['phone'] ?? ''} • ${c['total_orders'] ?? 0} order'),
+                        trailing: (c['loyalty_points'] as num?) != null
+                            ? Chip(label: Text('${c['loyalty_points']} pts'), visualDensity: VisualDensity.compact)
+                            : null,
+                        onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                          builder: (_) => CustomerDetailScreen(customer: c),
+                        )),
+                      );
+                    },
+                  );
+                },
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

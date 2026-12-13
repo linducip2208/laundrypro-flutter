@@ -155,7 +155,7 @@ class _PickupsScreenState extends State<PickupsScreen> {
   }
 
   String _label(String next) => switch (next) {
-        'assigned' => ' tugaskan',
+        'assigned' => 'Tugaskan',
         'enroute' => 'Berangkat',
         'arrived' => 'Sampai',
         'completed' => 'Selesai',

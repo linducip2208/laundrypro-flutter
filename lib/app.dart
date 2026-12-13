@@ -108,6 +108,9 @@ class _HomeShellState extends State<_HomeShell> {
     final pages = courier
         ? const [PickupsScreen(), TrackScreen(), MoreScreen()]
         : const [OrdersScreen(), PickupsScreen(), CustomersScreen(), MoreScreen()];
+    final tabIcons = courier
+        ? const [Icons.local_shipping, Icons.search, Icons.menu]
+        : const [Icons.receipt_long, Icons.local_shipping, Icons.people, Icons.menu];
 
     return Scaffold(
       appBar: AppBar(
@@ -153,7 +156,7 @@ class _HomeShellState extends State<_HomeShell> {
         items: [
           for (var i = 0; i < tabs.length; i++)
             BottomNavigationBarItem(
-              icon: Icon([Icons.receipt_long, Icons.local_shipping, Icons.people, Icons.menu][i.clamp(0, 3)]),
+              icon: Icon(tabIcons[i.clamp(0, tabIcons.length - 1)]),
               label: tabs[i],
             ),
         ],

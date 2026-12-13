@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:sqflite/sqflite.dart';
+
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/storage/local_db.dart';
@@ -34,7 +36,8 @@ class OrdersRepository {
         });
         final fresh = _asList(res);
         final db = await LocalDb.instance.db;
-        await db.delete('cache_orders');
+        // Jangan hapus order temp offline (id negatif) — hanya hapus data server (id > 0).
+        await db.delete('cache_orders', where: 'id > 0');
         await LocalDb.instance.putAll(
             'orders',
             fresh
@@ -45,7 +48,9 @@ class OrdersRepository {
                       'payload': jsonEncode(o),
                     })
                 .toList());
-        rows = fresh;
+        // Gabung temp offline yang masih pending agar tidak hilang dari list.
+        final temps = fromCache.where((o) => (o['pendingSync'] == true)).toList();
+        rows = [...temps, ...fresh];
       } on NetworkException {
         rows = fromCache; // offline → data tersimpan
       }
@@ -67,13 +72,17 @@ class OrdersRepository {
           ? Map<String, dynamic>.from(res['data'] as Map)
           : Map<String, dynamic>.from(res as Map);
       final db = await LocalDb.instance.db;
-      await db.insert('cache_orders', {
-        'id': id,
-        'code': data['order_no']?.toString(),
-        'status': data['status']?.toString(),
-        'payload': jsonEncode(data),
-        'updated_at': DateTime.now().millisecondsSinceEpoch,
-      });
+      await db.insert(
+        'cache_orders',
+        {
+          'id': id,
+          'code': data['order_no']?.toString(),
+          'status': data['status']?.toString(),
+          'payload': jsonEncode(data),
+          'updated_at': DateTime.now().millisecondsSinceEpoch,
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
       return data;
     } on NetworkException {
       final db = await LocalDb.instance.db;
@@ -138,6 +147,8 @@ class OrdersRepository {
       }
     }
   }
+
+  Future<void> cancel(int id, {String? remarks}) => updateStatus(id, 'cancelled', remarks: remarks);
 
   Future<List<Map<String, dynamic>>> payments(int orderId) async {
     final res = await _api.get('/orders/$orderId/payments');

@@ -43,7 +43,7 @@ class ApiClient {
   }
 
   Future<Map<String, String>> _headers({bool auth = true, String? idempotencyKey}) async {
-    final h = {'Content-Type': 'application/json', 'Accept': 'application/json'};
+    final h = {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-Request-ID': _uuid.v4()};
     if (auth) {
       final t = await _tokenProvider?.call();
       if (t != null && t.isNotEmpty) h['Authorization'] = 'Bearer $t';
@@ -61,6 +61,20 @@ class ApiClient {
   Future<dynamic> post(String path,
       {Object? body, bool auth = true, String? idempotencyKey, Map<String, String>? query}) async {
     return _send('POST', path, body: body, query: query, auth: auth, idempotencyKey: idempotencyKey);
+  }
+
+  Future<dynamic> put(String path,
+      {Object? body, bool auth = true, String? idempotencyKey, Map<String, String>? query}) async {
+    return _send('PUT', path, body: body, query: query, auth: auth, idempotencyKey: idempotencyKey);
+  }
+
+  Future<dynamic> patch(String path,
+      {Object? body, bool auth = true, String? idempotencyKey, Map<String, String>? query}) async {
+    return _send('PATCH', path, body: body, query: query, auth: auth, idempotencyKey: idempotencyKey);
+  }
+
+  Future<dynamic> delete(String path, {bool auth = true, Map<String, String>? query}) async {
+    return _send('DELETE', path, query: query, auth: auth);
   }
 
   /// Public tracking tanpa login (no HP + nomor order).
@@ -103,9 +117,14 @@ class ApiClient {
     while (true) {
       attempt++;
       try {
-        final response = await (method == 'GET'
-            ? _http.get(uri, headers: headers)
-            : _http.post(uri, headers: headers, body: payload)).timeout(_timeout);
+        final response = await switch (method) {
+          'GET' => _http.get(uri, headers: headers),
+          'POST' => _http.post(uri, headers: headers, body: payload),
+          'PUT' => _http.put(uri, headers: headers, body: payload),
+          'PATCH' => _http.patch(uri, headers: headers, body: payload),
+          'DELETE' => _http.delete(uri, headers: headers),
+          _ => throw ArgumentError('Metode HTTP tidak didukung: $method'),
+        }.timeout(_timeout);
         return _handle(response);
       } on TimeoutException {
         if (method == 'GET' && attempt <= _maxRetries) {
