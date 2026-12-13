@@ -15,7 +15,7 @@
 
 ## Verifikasi
 
-- `flutter test`: 21/21 passed (api_client 5, offline 12, sync_engine 3, widget 1).
+- `flutter test`: 22/22 passed (api_client 5, offline 12, sync_engine 4, widget 1).
 - `flutter analyze`: No issues found (0 error, 0 lint).
 - Android debug APK: built OK (`app-debug.apk`, 151.5 MB, API prod whitelabel).
 - Aturan konflik: server otoritatif untuk uang; retry aman via Idempotency-Key; pembayaran offline antre, tidak hilang diam-diam; tidak ada auto-retry duplikat pembayaran (satu key per enqueue).

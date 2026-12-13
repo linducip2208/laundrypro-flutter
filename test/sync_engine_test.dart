@@ -65,6 +65,23 @@ void main() {
     }
   });
 
+  test('reclaimSyncing langsung mengembalikan status syncing', () async {
+    final db = await LocalDb.instance.db;
+    await db.delete('outbox');
+    final api = ApiClient(
+      httpClient: MockClient((_) async => throw const SocketException('offline')),
+      tokenProvider: () async => null,
+    );
+    final repo = PickupsRepository(api);
+    await repo.updateStatus(101, 'arrived');
+    expect(await LocalDb.instance.pendingCount(), 1);
+    await LocalDb.instance.reclaimSyncing();
+    expect(await LocalDb.instance.pendingCount(), 1);
+    for (final item in await LocalDb.instance.pending(limit: 50)) {
+      await LocalDb.instance.markSynced(item['id'] as int);
+    }
+  });
+
   test('getBytes kirim Authorization + X-Request-ID', () async {
     String? auth;
     String? reqId;
