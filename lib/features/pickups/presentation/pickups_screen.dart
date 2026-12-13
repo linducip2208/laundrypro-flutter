@@ -148,9 +148,9 @@ class _PickupDetailScreenState extends State<PickupDetailScreen> {
 
   void _reload() => setState(() => _future = _load());
 
-  Future<void> _update(String to) async {
+  Future<void> _update(String to, {String? remarks}) async {
     try {
-      await context.read<PickupsRepository>().updateStatus(widget.pickupId, to);
+      await context.read<PickupsRepository>().updateStatus(widget.pickupId, to, remarks: remarks);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Pickup → $to')));
         _reload();
@@ -178,7 +178,7 @@ class _PickupDetailScreenState extends State<PickupDetailScreen> {
         ],
       ),
     );
-    if (ok == true) _update('failed');
+    if (ok == true) _update('failed', remarks: c.text.trim().isEmpty ? null : c.text.trim());
   }
 
   @override
@@ -232,6 +232,11 @@ class _PickupDetailScreenState extends State<PickupDetailScreen> {
                           if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Bukti terkirim.')));
                         } on ApiException catch (e) {
                           if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+                        } on NetworkException {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Offline — bukti butuh koneksi, coba lagi saat online.')));
+                          }
                         }
                       },
                       icon: const Icon(Icons.camera_alt_outlined),

@@ -43,16 +43,21 @@ class PickupsRepository {
     }
   }
 
-  Future<void> updateStatus(int id, String to) async {
+  Future<void> updateStatus(int id, String to, {String? remarks}) async {
     final key = _api.newIdempotencyKey();
     try {
-      await _api.post('/pickups/$id/status', body: {'to_status': to}, idempotencyKey: key);
+      await _api.post('/pickups/$id/status',
+          body: {
+            'to_status': to,
+            if (remarks != null && remarks.isNotEmpty) 'notes': remarks,
+          },
+          idempotencyKey: key);
     } on NetworkException {
       await LocalDb.instance.enqueue(
         op: 'pickup.status',
         entity: 'pickup',
         entityLocalId: id.toString(),
-        payload: jsonEncode({'pickupId': id, 'to': to}),
+        payload: jsonEncode({'pickupId': id, 'to': to, if (remarks != null) 'remarks': remarks}),
         idempotencyKey: key,
       );
       final db = await LocalDb.instance.db;
