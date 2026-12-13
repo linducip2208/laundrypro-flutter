@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -82,7 +84,7 @@ class _PickupsScreenState extends State<PickupsScreen> {
           if (list.isEmpty) return const EmptyState(message: 'Tidak ada jadwal pickup.');
           return ListView.separated(
             itemCount: list.length,
-            separatorBuilder: (_, __) => const Divider(height: 1),
+            separatorBuilder: (_, _) => const Divider(height: 1),
             itemBuilder: (_, i) {
               final p = list[i];
               final id = (p['id'] as num).toInt();
@@ -181,6 +183,29 @@ class _PickupDetailScreenState extends State<PickupDetailScreen> {
     if (ok == true) _update('failed', remarks: c.text.trim().isEmpty ? null : c.text.trim());
   }
 
+  Future<void> _viewProof() async {
+    final repo = context.read<PickupsRepository>();
+    try {
+      final bytes = await repo.proofBytes(widget.pickupId);
+      if (!mounted) return;
+      await showDialog(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text('Bukti #${widget.pickupId}'),
+          content: Image.memory(Uint8List.fromList(bytes), errorBuilder: (_, _, _) => const Text('Format bukti tidak didukung.')),
+          actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Tutup'))],
+        ),
+      );
+    } on ApiException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } on NetworkException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Offline — lihat bukti butuh koneksi.')));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -225,10 +250,12 @@ class _PickupDetailScreenState extends State<PickupDetailScreen> {
                   children: [
                     FilledButton.tonalIcon(
                       onPressed: () async {
+                        final api = context.read<ApiClient>();
                         final img = await ImagePicker().pickImage(source: ImageSource.camera, maxWidth: 1600, imageQuality: 80);
                         if (img == null) return;
+                        if (!context.mounted) return;
                         try {
-                          await context.read<ApiClient>().uploadProof(widget.pickupId, await img.readAsBytes(), img.name);
+                          await api.uploadProof(widget.pickupId, await img.readAsBytes(), img.name);
                           if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Bukti terkirim.')));
                         } on ApiException catch (e) {
                           if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
@@ -244,6 +271,7 @@ class _PickupDetailScreenState extends State<PickupDetailScreen> {
                     ),
                     OutlinedButton.icon(onPressed: _failDialog, icon: const Icon(Icons.error_outline), label: const Text('Gagal')),
                     OutlinedButton.icon(onPressed: () => _update('cancelled'), icon: const Icon(Icons.cancel_outlined), label: const Text('Batal')),
+                    OutlinedButton.icon(onPressed: _viewProof, icon: const Icon(Icons.image_outlined), label: const Text('Lihat Bukti')),
                   ],
                 ),
               ],

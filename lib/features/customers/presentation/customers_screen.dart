@@ -64,12 +64,14 @@ class _CustomersScreenState extends State<CustomersScreen> {
       ),
     );
     if (ok != true) return;
+    if (!mounted) return;
     if (name.text.trim().isEmpty || phone.text.trim().isEmpty) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Nama & HP wajib diisi.')));
       return;
     }
     try {
-      await context.read<CatalogRepository>().createCustomer({'name': name.text.trim(), 'phone': phone.text.trim()});
+      final repo = context.read<CatalogRepository>();
+      await repo.createCustomer({'name': name.text.trim(), 'phone': phone.text.trim()});
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Customer ditambahkan.')));
         setState(() => _future = _load(_search.text.trim()));
@@ -124,7 +126,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                   if (list.isEmpty) return const EmptyState(message: 'Tidak ada customer.');
                   return ListView.separated(
                     itemCount: list.length,
-                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    separatorBuilder: (_, _) => const Divider(height: 1),
                     itemBuilder: (_, i) {
                       final c = list[i];
                       return ListTile(
@@ -221,8 +223,10 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
       ),
     );
     if (ok != true) return;
+    if (!mounted) return;
     try {
-      await context.read<CatalogRepository>().updateCustomer((c['id'] as num).toInt(), {
+      final repo = context.read<CatalogRepository>();
+      await repo.updateCustomer((c['id'] as num).toInt(), {
         'name': name.text.trim(),
         'phone': phone.text.trim(),
         if (email.text.trim().isNotEmpty) 'email': email.text.trim(),

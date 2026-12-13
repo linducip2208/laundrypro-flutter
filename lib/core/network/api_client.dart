@@ -83,6 +83,22 @@ class ApiClient {
     return Map<String, dynamic>.from(res as Map);
   }
 
+  /// Download bytes terotentikasi (mis. bukti pickup) dengan timeout sama.
+  Future<List<int>> getBytes(String path) async {
+    final token = await _tokenProvider?.call();
+    final uri = _u(path);
+    final headers = <String, String>{'Accept': '*/*', 'X-Request-ID': _uuid.v4()};
+    if (token != null && token.isNotEmpty) headers['Authorization'] = 'Bearer $token';
+    try {
+      final response = await _http.get(uri, headers: headers).timeout(_timeout);
+      if (response.statusCode >= 200 && response.statusCode < 300) return response.bodyBytes;
+      return _handle(response) as List<int>;
+    } on TimeoutException {
+      throw NetworkException('Download timeout. Coba lagi saat sinyal bagus.');
+    } on SocketException {
+      throw NetworkException('Tidak ada koneksi ke server.');
+    }
+  }
   /// Upload foto bukti pickup (multipart, max 5MB di server).
   Future<dynamic> uploadProof(int pickupId, List<int> bytes, String filename) async {
     final token = await _tokenProvider?.call();

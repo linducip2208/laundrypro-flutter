@@ -57,7 +57,7 @@ class PickupsRepository {
         op: 'pickup.status',
         entity: 'pickup',
         entityLocalId: id.toString(),
-        payload: jsonEncode({'pickupId': id, 'to': to, if (remarks != null) 'remarks': remarks}),
+        payload: jsonEncode({'pickupId': id, 'to': to, 'remarks': ?remarks}),
         idempotencyKey: key,
       );
       final db = await LocalDb.instance.db;
@@ -70,4 +70,7 @@ class PickupsRepository {
       }
     }
   }
+
+  /// Download bytes bukti pickup (GET /pickups/{id}/proof, auth).
+  Future<List<int>> proofBytes(int id) => _api.getBytes('/pickups/$id/proof');
 }

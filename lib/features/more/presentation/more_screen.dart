@@ -38,7 +38,7 @@ class MoreScreen extends StatelessWidget {
     ];
     return ListView.separated(
       itemCount: items.length,
-      separatorBuilder: (_, __) => const Divider(height: 1),
+      separatorBuilder: (_, _) => const Divider(height: 1),
       itemBuilder: (_, i) => ListTile(
         leading: Icon(items[i]['i'] as IconData),
         title: Text(items[i]['t'] as String),

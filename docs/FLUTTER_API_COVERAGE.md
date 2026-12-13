@@ -30,7 +30,7 @@ Yang tidak dipakai mobile (sengaja, web-only): webhooks, health/detailed, openap
 | GET /pickups/{id} | pickups_screen (langsung, tech-debt) | OK fungsional |
 | POST /pickups/{id}/status | pickups_repository + sync | OK + outbox (+remarks v4) |
 | POST /pickups/{id}/proof | api_client.uploadProof | OK (offline: pesan eksplisit) |
-| GET /pickups/{id}/proof | — | TIDAK DIPAKAI (gap minor: belum ada viewer) |
+| GET /pickups/{id}/proof | pickups_repository.proofBytes + dialog Lihat Bukti | OK (v4) |
 | GET /shifts | ops_screens | OK |
 | GET /shifts/active | catalog_repository | OK |
 | POST /shifts/open | ops_screens | OK (online only) |
@@ -43,6 +43,5 @@ Yang tidak dipakai mobile (sengaja, web-only): webhooks, health/detailed, openap
 
 ## Gap yang diketahui
 
-1. `GET /pickups/{id}/proof` belum dipakai (tidak ada viewer bukti di mobile).
-2. 8 call langsung via ApiClient di screen (tech-debt, fungsional).
-3. `customer.create / shifts / proof` tanpa outbox (by design online-only + pesan offline jelas).
+1. 8 call langsung via ApiClient di screen (tech-debt, fungsional).
+2. `customer.create / shifts / proof upload` tanpa outbox (by design online-only + pesan offline jelas; `payment.create` tetap antre).

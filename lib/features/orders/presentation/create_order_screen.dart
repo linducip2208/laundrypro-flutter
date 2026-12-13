@@ -69,10 +69,12 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
         _loadingCatalog = false;
       });
     } on ApiException catch (e) {
-      if (mounted) setState(() {
-        _catalogError = e.message;
-        _loadingCatalog = false;
-      });
+      if (mounted) {
+        setState(() {
+          _catalogError = e.message;
+          _loadingCatalog = false;
+        });
+      }
     } on NetworkException {
       if (mounted) {
         // Catalog cache sudah diisi repository (offline).

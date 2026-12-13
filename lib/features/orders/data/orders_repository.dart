@@ -31,7 +31,7 @@ class OrdersRepository {
     } else {
       try {
         final res = await _api.get('/orders', query: {
-          if (status != null) 'status': status,
+          'status': ?status,
           'per_page': '50',
         });
         final fresh = _asList(res);
@@ -127,7 +127,7 @@ class OrdersRepository {
     final key = _api.newIdempotencyKey();
     try {
       await _api.post('/orders/$id/status',
-          body: {'to_status': to, if (remarks != null) 'remarks': remarks}, idempotencyKey: key);
+          body: {'to_status': to, 'remarks': ?remarks}, idempotencyKey: key);
     } on NetworkException {
       await LocalDb.instance.enqueue(
         op: 'order.status',

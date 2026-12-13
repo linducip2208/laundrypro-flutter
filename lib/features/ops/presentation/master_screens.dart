@@ -56,7 +56,7 @@ class _OutletsScreenState extends State<OutletsScreen> {
             if (list.isEmpty) return const EmptyState(message: 'Belum ada outlet.');
             return ListView.separated(
               itemCount: list.length,
-              separatorBuilder: (_, __) => const Divider(height: 1),
+              separatorBuilder: (_, _) => const Divider(height: 1),
               itemBuilder: (_, i) => ListTile(
                 leading: const Icon(Icons.store_outlined),
                 title: Text('${list[i]['name']}'),
@@ -110,7 +110,7 @@ class _ServicesScreenState extends State<ServicesScreen> {
             if (list.isEmpty) return const EmptyState(message: 'Belum ada layanan.');
             return ListView.separated(
               itemCount: list.length,
-              separatorBuilder: (_, __) => const Divider(height: 1),
+              separatorBuilder: (_, _) => const Divider(height: 1),
               itemBuilder: (_, i) => ListTile(
                 leading: const Icon(Icons.local_laundry_service_outlined),
                 title: Text('${list[i]['name']}'),
@@ -188,7 +188,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
             if (list.isEmpty) return const EmptyState(message: 'Stok aman / belum ada item.');
             return ListView.separated(
               itemCount: list.length,
-              separatorBuilder: (_, __) => const Divider(height: 1),
+              separatorBuilder: (_, _) => const Divider(height: 1),
               itemBuilder: (_, i) {
                 final it = list[i];
                 final stock = (it['current_stock'] as num?)?.toDouble() ?? 0;
