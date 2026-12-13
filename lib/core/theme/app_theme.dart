@@ -26,6 +26,50 @@ class AppTheme {
   }
 }
 
+/// Token desain LaundryPro — spacing & radius konsisten di semua screen.
+abstract final class AppSpace {
+  static const double xs = 4;
+  static const double sm = 8;
+  static const double md = 12;
+  static const double lg = 16;
+  static const double xl = 24;
+}
+
+abstract final class AppRadius {
+  static const double sm = 8;
+  static const double md = 12;
+  static const double lg = 16;
+}
+
+/// Judul seksi konsisten: "JUDUL" kecil + garis aksi opsional.
+class SectionHeader extends StatelessWidget {
+  const SectionHeader({super.key, required this.title, this.action});
+  final String title;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, AppSpace.lg, 4, AppSpace.sm),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              title.toUpperCase(),
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    letterSpacing: 1.2,
+                    color: Theme.of(context).colorScheme.primary,
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+          ),
+          ?action,
+        ],
+      ),
+    );
+  }
+}
+
 /// Badge status order/pickup dengan warna konsisten.
 class StatusBadge extends StatelessWidget {
   const StatusBadge({super.key, required this.status});
