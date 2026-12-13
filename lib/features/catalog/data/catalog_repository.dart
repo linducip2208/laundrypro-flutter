@@ -92,7 +92,7 @@ class CatalogRepository {
   }
 
   Future<Map<String, dynamic>> createCustomer(Map<String, dynamic> body) async {
-    final res = await _api.post('/customers', body: body);
+    final res = await _api.post('/customers', body: body, idempotencyKey: _api.newIdempotencyKey());
     final data = res is Map && res['data'] is Map
         ? Map<String, dynamic>.from(res['data'] as Map)
         : Map<String, dynamic>.from(res as Map);
