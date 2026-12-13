@@ -86,16 +86,67 @@ class CatalogRepository {
     return Map<String, dynamic>.from((res as Map)['data'] as Map);
   }
 
+  Future<Map<String, dynamic>> customerDetail(int customerId) async {
+    final res = await _api.get('/customers/$customerId');
+    final data = res is Map && res['data'] is Map
+        ? Map<String, dynamic>.from(res['data'] as Map)
+        : Map<String, dynamic>.from(res as Map);
+    return data;
+  }
+
+  Future<Map<String, dynamic>> updateCustomer(int customerId, Map<String, dynamic> body) async {
+    final res = await _api.patch('/customers/$customerId', body: body);
+    final data = res is Map && res['data'] is Map
+        ? Map<String, dynamic>.from(res['data'] as Map)
+        : Map<String, dynamic>.from(res as Map);
+    return data;
+  }
+
+  Future<Map<String, dynamic>> loyalty(int customerId) async {
+    final res = await _api.get('/customers/$customerId/loyalty');
+    return Map<String, dynamic>.from((res as Map)['data'] as Map);
+  }
+
+  Future<List<Map<String, dynamic>>> vouchers() async {
+    final res = await _api.get('/vouchers');
+    if (res is Map && res['data'] is List) {
+      return (res['data'] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    }
+    return _asList(res);
+  }
+
   Future<Map<String, dynamic>> checkVoucher(String code, int subtotalIdr) async {
     final res = await _api.post('/vouchers/check', body: {'code': code, 'subtotal_idr': subtotalIdr});
     return Map<String, dynamic>.from((res as Map)['data'] as Map);
   }
 
   Future<Map<String, dynamic>> createCustomer(Map<String, dynamic> body) async {
-    final res = await _api.post('/customers', body: body);
+    final res = await _api.post('/customers', body: body, idempotencyKey: _api.newIdempotencyKey());
     final data = res is Map && res['data'] is Map
         ? Map<String, dynamic>.from(res['data'] as Map)
         : Map<String, dynamic>.from(res as Map);
     return data;
+  }
+
+  Future<Map<String, dynamic>> inventoryDetail(int id) async {
+    final res = await _api.get('/inventory/$id');
+    return Map<String, dynamic>.from((res as Map)['data'] as Map);
+  }
+
+  Future<Map<String, dynamic>?> activeShift({int? outletId}) async {
+    try {
+      final res = await _api.get('/shifts/active', query: {
+        if (outletId != null) 'outlet_id': '$outletId',
+      });
+      return Map<String, dynamic>.from((res as Map)['data'] as Map);
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return null;
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> receipt(int orderId) async {
+    final res = await _api.get('/orders/$orderId/receipt');
+    return Map<String, dynamic>.from((res as Map)['data'] as Map);
   }
 }

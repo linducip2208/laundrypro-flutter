@@ -59,24 +59,6 @@ class _PickupsScreenState extends State<PickupsScreen> {
         _ => null,
       };
 
-  Future<void> _uploadProof(int id) async {
-    final img = await ImagePicker().pickImage(source: ImageSource.camera, maxWidth: 1600, imageQuality: 80);
-    if (img == null) return;
-    try {
-      await context.read<ApiClient>().uploadProof(id, await img.readAsBytes(), img.name);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Bukti terkirim.')));
-      }
-    } on ApiException catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
-    } on NetworkException {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Offline — foto bukti butuh koneksi.')));
-      }
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final offline = !context.watch<ConnectivityService>().online;
@@ -118,34 +100,12 @@ class _PickupsScreenState extends State<PickupsScreen> {
                       TextButton(onPressed: () => _status(id, status), child: Text(_label(next))),
                   ],
                 ),
-                onTap: next == null
-                    ? null
-                    : () => showModalBottomSheet(
-                          context: context,
-                          builder: (c) => SafeArea(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                ListTile(
-                                  leading: const Icon(Icons.camera_alt_outlined),
-                                  title: const Text('Foto bukti serah-terima'),
-                                  onTap: () {
-                                    Navigator.pop(c);
-                                    _uploadProof(id);
-                                  },
-                                ),
-                                ListTile(
-                                  leading: const Icon(Icons.arrow_forward),
-                                  title: Text('Lanjut ke $next'),
-                                  onTap: () {
-                                    Navigator.pop(c);
-                                    _status(id, status);
-                                  },
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
+                onTap: () async {
+                  await Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => PickupDetailScreen(pickupId: id),
+                  ));
+                  _reload();
+                },
               );
             },
           );
@@ -159,8 +119,135 @@ class _PickupsScreenState extends State<PickupsScreen> {
         'enroute' => 'Berangkat',
         'arrived' => 'Sampai',
         'completed' => 'Selesai',
+        'failed' => 'Gagal',
+        'cancelled' => 'Batal',
         _ => next,
       };
+}
+
+/// Detail pickup: timeline, GPS, bukti, aksi status failed/cancelled.
+class PickupDetailScreen extends StatefulWidget {
+  const PickupDetailScreen({super.key, required this.pickupId});
+  final int pickupId;
+  @override
+  State<PickupDetailScreen> createState() => _PickupDetailScreenState();
+}
+
+class _PickupDetailScreenState extends State<PickupDetailScreen> {
+  late Future<Map<String, dynamic>> _future;
+  @override
+  void initState() {
+    super.initState();
+    _future = _load();
+  }
+
+  Future<Map<String, dynamic>> _load() async {
+    final res = await context.read<ApiClient>().get('/pickups/${widget.pickupId}');
+    return Map<String, dynamic>.from((res as Map)['data'] as Map);
+  }
+
+  void _reload() => setState(() => _future = _load());
+
+  Future<void> _update(String to) async {
+    try {
+      await context.read<PickupsRepository>().updateStatus(widget.pickupId, to);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Pickup → $to')));
+        _reload();
+      }
+    } on ApiException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } on NetworkException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Offline — status antre sync.')));
+        _reload();
+      }
+    }
+  }
+
+  Future<void> _failDialog() async {
+    final c = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Tandai gagal'),
+        content: TextField(controller: c, decoration: const InputDecoration(labelText: 'Alasan gagal', border: OutlineInputBorder())),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Simpan')),
+        ],
+      ),
+    );
+    if (ok == true) _update('failed');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text('Pickup #${widget.pickupId}')),
+      body: RefreshIndicator(
+        onRefresh: () async => _reload(),
+        child: FutureBuilder<Map<String, dynamic>>(
+          future: _future,
+          builder: (ctx, snap) {
+            if (snap.connectionState == ConnectionState.waiting) return const LoadingState(message: 'Memuat pickup…');
+            if (snap.hasError) {
+              return ErrorState(
+                message: snap.error is ApiException ? (snap.error as ApiException).message : 'Gagal memuat.',
+                offline: snap.error is NetworkException,
+                onRetry: () async => _reload(),
+              );
+            }
+            final p = snap.data!;
+            final events = (p['events'] as List?) ?? [];
+            final status = '${p['status'] ?? '-'}';
+            return ListView(
+              padding: const EdgeInsets.all(12),
+              children: [
+                Card(
+                  child: ListTile(
+                    title: Text('Pickup #${p['id']} • ${p['kind'] ?? ''}'),
+                    subtitle: Text('${p['address'] ?? ''}\n${p['scheduled_date'] ?? ''} ${p['slot'] ?? ''}\nGPS: ${p['lat'] ?? '-'}, ${p['lng'] ?? '-'}'),
+                    trailing: StatusBadge(status: status),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text('Timeline (${events.length})', style: Theme.of(context).textTheme.titleSmall),
+                for (final e in events)
+                  ListTile(
+                    dense: true,
+                    title: Text('${(e as Map)['event'] ?? ''}'),
+                    subtitle: Text('${(e)['created_at'] ?? ''}'),
+                  ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    FilledButton.tonalIcon(
+                      onPressed: () async {
+                        final img = await ImagePicker().pickImage(source: ImageSource.camera, maxWidth: 1600, imageQuality: 80);
+                        if (img == null) return;
+                        try {
+                          await context.read<ApiClient>().uploadProof(widget.pickupId, await img.readAsBytes(), img.name);
+                          if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Bukti terkirim.')));
+                        } on ApiException catch (e) {
+                          if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+                        }
+                      },
+                      icon: const Icon(Icons.camera_alt_outlined),
+                      label: const Text('Bukti'),
+                    ),
+                    OutlinedButton.icon(onPressed: _failDialog, icon: const Icon(Icons.error_outline), label: const Text('Gagal')),
+                    OutlinedButton.icon(onPressed: () => _update('cancelled'), icon: const Icon(Icons.cancel_outlined), label: const Text('Batal')),
+                  ],
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
 }
 
 /// Lacak cucian publik (tanpa login).
